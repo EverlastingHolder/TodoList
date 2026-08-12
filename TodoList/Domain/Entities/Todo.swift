@@ -28,6 +28,10 @@ struct Todo: Equatable, Identifiable, Sendable {
         status == .inProgress
     }
 
+    var canDelete: Bool {
+        status == .new
+    }
+
     func changingStatus(to newStatus: Status) throws -> Todo {
         let isAllowed = switch (status, newStatus) {
         case (.new, .inProgress), (.inProgress, .completed):
@@ -53,6 +57,7 @@ struct Todo: Equatable, Identifiable, Sendable {
 enum TodoError: LocalizedError, Equatable {
     case emptyShortDescription
     case invalidStatusTransition(from: Todo.Status, to: Todo.Status)
+    case deletionNotAllowed(status: Todo.Status)
     case todoNotFound
 
     var errorDescription: String? {
@@ -61,6 +66,8 @@ enum TodoError: LocalizedError, Equatable {
             "Краткое описание не может быть пустым."
         case let .invalidStatusTransition(from, to):
             "Нельзя изменить статус задачи с \(from.rawValue) на \(to.rawValue)."
+        case .deletionNotAllowed:
+            "Удалить можно только новую задачу."
         case .todoNotFound:
             "Задача не найдена."
         }

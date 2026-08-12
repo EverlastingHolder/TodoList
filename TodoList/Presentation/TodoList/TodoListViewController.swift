@@ -143,7 +143,10 @@ private extension TodoListViewController {
     }
 
     func updateDeleteButton() {
-        let selectedCount = tableView.indexPathsForSelectedRows?.count ?? 0
+        let selectedCount = tableView.indexPathsForSelectedRows?
+            .compactMap(todo(at:))
+            .filter(\.canDelete)
+            .count ?? 0
         deleteSelectedButtonItem.title = selectedCount == 0
             ? "Удалить"
             : "Удалить (\(selectedCount))"
@@ -173,7 +176,8 @@ private extension TodoListViewController {
 
     @objc func deleteSelectedTodos() {
         let selectedTodos = tableView.indexPathsForSelectedRows?
-            .compactMap(todo(at:)) ?? []
+            .compactMap(todo(at:))
+            .filter(\.canDelete) ?? []
 
         guard !selectedTodos.isEmpty else {
             return
@@ -238,7 +242,7 @@ extension TodoListViewController: UITableViewDataSource {
     }
 
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        todo(at: indexPath) != nil
+        todo(at: indexPath)?.canDelete == true
     }
 }
 
@@ -251,7 +255,7 @@ extension TodoListViewController: UITableViewDelegate {
             return indexPath
         }
 
-        return todo(at: indexPath) == nil ? nil : indexPath
+        return todo(at: indexPath)?.canDelete == true ? indexPath : nil
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -291,11 +295,13 @@ extension TodoListViewController: UITableViewDelegate {
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     ) -> UISwipeActionsConfiguration? {
-        guard !tableView.isEditing else {
+        guard
+            !tableView.isEditing,
+            let todo = todo(at: indexPath),
+            todo.canDelete
+        else {
             return nil
         }
-
-        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
 
         let deleteAction = UIContextualAction(
             style: .destructive,

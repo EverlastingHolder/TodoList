@@ -15,6 +15,11 @@ struct DeleteTodoUseCase {
     }
 
     func execute(todo: Todo) -> AnyPublisher<Void, Error> {
-        repository.deleteTodo(id: todo.id)
+        guard todo.canDelete else {
+            return Fail(error: TodoError.deletionNotAllowed(status: todo.status))
+                .eraseToAnyPublisher()
+        }
+
+        return repository.deleteTodo(id: todo.id)
     }
 }
