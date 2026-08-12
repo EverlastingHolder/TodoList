@@ -9,6 +9,7 @@ import Combine
 import SnapKit
 import UIKit
 
+@MainActor
 final class TodoListViewController: UIViewController {
     private let viewModel: TodoListViewModel
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)

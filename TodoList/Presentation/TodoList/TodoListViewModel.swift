@@ -8,6 +8,7 @@
 import Combine
 import Foundation
 
+@MainActor
 final class TodoListViewModel {
     @Published private(set) var todos: [Todo] = []
     @Published private(set) var errorMessage: String?
