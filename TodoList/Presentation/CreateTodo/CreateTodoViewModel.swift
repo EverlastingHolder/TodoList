@@ -15,10 +15,15 @@ final class CreateTodoViewModel {
     @Published private(set) var isSaving = false
 
     private let createTodoUseCase: CreateTodoUseCase
+    private let todoListUpdates: any TodoListUpdatesSending
     private var cancellables = Set<AnyCancellable>()
 
-    init(createTodoUseCase: CreateTodoUseCase) {
+    init(
+        createTodoUseCase: CreateTodoUseCase,
+        todoListUpdates: any TodoListUpdatesSending
+    ) {
         self.createTodoUseCase = createTodoUseCase
+        self.todoListUpdates = todoListUpdates
     }
 
     func createTodo(shortDescription: String, fullDescription: String) {
@@ -45,7 +50,12 @@ final class CreateTodoViewModel {
                 errorMessage = error.localizedDescription
             }
         } receiveValue: { [weak self] todo in
-            self?.createdTodo = todo
+            guard let self else {
+                return
+            }
+
+            todoListUpdates.send(.created(todo))
+            createdTodo = todo
         }
         .store(in: &cancellables)
     }

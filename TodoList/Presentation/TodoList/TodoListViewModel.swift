@@ -21,6 +21,7 @@ final class TodoListViewModel {
     private let fetchTodosUseCase: FetchTodosUseCase
     private let updateTodoStatusUseCase: UpdateTodoStatusUseCase
     private let deleteTodoUseCase: DeleteTodoUseCase
+    private let todoListUpdates: any TodoListUpdatesHandling
     private var processingTodoIDs = Set<UUID>()
     private var cancellables = Set<AnyCancellable>()
 
@@ -34,11 +35,14 @@ final class TodoListViewModel {
     init(
         fetchTodosUseCase: FetchTodosUseCase,
         updateTodoStatusUseCase: UpdateTodoStatusUseCase,
-        deleteTodoUseCase: DeleteTodoUseCase
+        deleteTodoUseCase: DeleteTodoUseCase,
+        todoListUpdates: any TodoListUpdatesHandling
     ) {
         self.fetchTodosUseCase = fetchTodosUseCase
         self.updateTodoStatusUseCase = updateTodoStatusUseCase
         self.deleteTodoUseCase = deleteTodoUseCase
+        self.todoListUpdates = todoListUpdates
+        bindTodoListUpdates()
     }
 
     func loadTodos() {
@@ -63,34 +67,75 @@ final class TodoListViewModel {
     }
 
     func deleteTodo(_ todo: Todo, completion: @escaping (Bool) -> Void) {
-        guard beginProcessing(todo) else {
+        deleteTodos([todo], completion: completion)
+    }
+
+    func deleteTodos(_ todos: [Todo], completion: @escaping (Bool) -> Void) {
+        guard !todos.isEmpty else {
             completion(false)
             return
         }
 
-        deleteTodoUseCase.execute(todo: todo)
+        guard let publishers = makeDeletePublishers(for: todos) else {
+            completion(false)
+            return
+        }
+
+        Publishers.MergeMany(publishers)
+            .collect()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] result in
+            .sink { [weak self] results in
                 guard let self else {
                     completion(false)
                     return
                 }
 
-                processingTodoIDs.remove(todo.id)
+                processingTodoIDs.subtract(todos.map(\.id))
+                let failedResults = results.compactMap { result -> Error? in
+                    if case let .failure(error) = result {
+                        return error
+                    }
 
-                if case let .failure(error) = result {
-                    errorMessage = error.localizedDescription
-                    completion(false)
+                    return nil
                 }
-            } receiveValue: { [weak self] in
-                self?.todos.removeAll { $0.id == todo.id }
-                completion(true)
+
+                results.forEach { result in
+                    if case let .success(id) = result {
+                        self.todoListUpdates.send(.deleted(id))
+                    }
+                }
+
+                errorMessage = failedResults.first?.localizedDescription
+                completion(failedResults.isEmpty)
             }
             .store(in: &cancellables)
     }
 }
 
 private extension TodoListViewModel {
+    enum DeleteResult {
+        case success(UUID)
+        case failure(any Error)
+    }
+
+    func makeDeletePublishers(
+        for todos: [Todo]
+    ) -> [AnyPublisher<DeleteResult, Never>]? {
+        let ids = Set(todos.map(\.id))
+
+        guard ids.count == todos.count, ids.isDisjoint(with: processingTodoIDs) else {
+            return nil
+        }
+
+        processingTodoIDs.formUnion(ids)
+        return todos.map { todo in
+            deleteTodoUseCase.execute(todo: todo)
+                .map { DeleteResult.success(todo.id) }
+                .catch { Just(DeleteResult.failure($0)) }
+                .eraseToAnyPublisher()
+        }
+    }
+
     func updateStatus(
         of todo: Todo,
         to newStatus: Todo.Status
@@ -112,7 +157,7 @@ private extension TodoListViewModel {
                     errorMessage = error.localizedDescription
                 }
             } receiveValue: { [weak self] updatedTodo in
-                self?.replaceTodo(updatedTodo)
+                self?.todoListUpdates.send(.updated(updatedTodo))
             }
             .store(in: &cancellables)
     }
@@ -123,9 +168,33 @@ private extension TodoListViewModel {
 
     func replaceTodo(_ updatedTodo: Todo) {
         guard let index = todos.firstIndex(where: { $0.id == updatedTodo.id }) else {
+            todos.insert(updatedTodo, at: 0)
             return
         }
 
         todos[index] = updatedTodo
+    }
+
+    func bindTodoListUpdates() {
+        todoListUpdates.publisher
+            .sink { [weak self] event in
+                guard let self else {
+                    return
+                }
+
+                switch event {
+                case let .created(todo):
+                    guard !todos.contains(where: { $0.id == todo.id }) else {
+                        return
+                    }
+
+                    todos.insert(todo, at: 0)
+                case let .updated(todo):
+                    replaceTodo(todo)
+                case let .deleted(id):
+                    todos.removeAll { $0.id == id }
+                }
+            }
+            .store(in: &cancellables)
     }
 }

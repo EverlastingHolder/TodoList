@@ -11,7 +11,6 @@ import UIKit
 final class AppCoordinator {
     private let navigationController: UINavigationController
     private let dependencyContainer: AppDependencyContainer
-    private weak var todoListViewController: TodoListViewController?
 
     init(
         navigationController: UINavigationController,
@@ -24,7 +23,6 @@ final class AppCoordinator {
     func start() {
         let viewController = dependencyContainer.makeTodoListViewController()
         viewController.delegate = self
-        todoListViewController = viewController
         navigationController.setViewControllers([viewController], animated: false)
     }
 }
@@ -40,9 +38,27 @@ extension AppCoordinator: TodoListViewControllerDelegate {
 
     func todoListViewController(
         _ viewController: TodoListViewController,
+        didSelect todo: Todo
+    ) {
+        let detailsViewController = dependencyContainer.makeTodoDetailsViewController(todo: todo)
+        detailsViewController.delegate = self
+        navigationController.pushViewController(detailsViewController, animated: true)
+    }
+
+    func todoListViewController(
+        _ viewController: TodoListViewController,
         didRequestShowError message: String
     ) {
         showError(title: "Не удалось выполнить действие", message: message)
+    }
+}
+
+extension AppCoordinator: TodoDetailsViewControllerDelegate {
+    func todoDetailsViewController(
+        _ viewController: TodoDetailsViewController,
+        didRequestShowError message: String
+    ) {
+        showError(title: "Не удалось обновить задачу", message: message)
     }
 }
 
@@ -56,7 +72,6 @@ extension AppCoordinator: CreateTodoViewControllerDelegate {
         didCreate todo: Todo
     ) {
         navigationController.dismiss(animated: true)
-        todoListViewController?.reloadTodos()
     }
 
     func createTodoViewController(

@@ -25,18 +25,20 @@ final class CreateTodoViewController: UIViewController {
 
     private let viewModel: CreateTodoViewModel
 
+    private let rootStackView = UIStackView()
     private let scrollView = UIScrollView()
     private let contentView = UIView()
-    private let stackView = UIStackView()
+    private let contentStackView = UIStackView()
+    private let titleSectionLabel = UILabel()
+    private let titleCardView = UIView()
     private let shortDescriptionTextField = UITextField()
+    private let descriptionSectionLabel = UILabel()
+    private let descriptionCardView = UIView()
     private let fullDescriptionTextView = UITextView()
     private let fullDescriptionPlaceholderLabel = UILabel()
-    private lazy var saveButton = UIBarButtonItem(
-        title: "Сохранить",
-        style: .prominent,
-        target: self,
-        action: #selector(saveTodo)
-    )
+    private let actionContainerView = UIView()
+    private let actionSeparatorView = UIView()
+    private let saveButton = UIButton(type: .system)
     private var cancellables = Set<AnyCancellable>()
 
     init(viewModel: CreateTodoViewModel) {
@@ -67,18 +69,36 @@ private extension CreateTodoViewController {
             target: self,
             action: #selector(cancel)
         )
-        navigationItem.rightBarButtonItem = saveButton
 
-        configureFields()
-        configureLayout()
+        configureKeyboardDismissal()
+        configureAppearance()
+        configureHierarchy()
+        configureConstraints()
     }
 
-    func configureFields() {
-        stackView.axis = .vertical
-        stackView.spacing = 12
+    func configureKeyboardDismissal() {
+        let tapGestureRecognizer = UITapGestureRecognizer(
+            target: self,
+            action: #selector(dismissKeyboard)
+        )
+        tapGestureRecognizer.cancelsTouchesInView = false
+        tapGestureRecognizer.delegate = self
+        view.addGestureRecognizer(tapGestureRecognizer)
+    }
 
-        shortDescriptionTextField.placeholder = "Краткое описание"
-        shortDescriptionTextField.borderStyle = .roundedRect
+    func configureAppearance() {
+        rootStackView.axis = .vertical
+
+        contentStackView.axis = .vertical
+        contentStackView.spacing = 0
+
+        configureSectionLabel(titleSectionLabel, text: "НАЗВАНИЕ")
+        configureCard(titleCardView)
+
+        shortDescriptionTextField.placeholder = "Что нужно сделать?"
+        shortDescriptionTextField.borderStyle = .none
+        shortDescriptionTextField.font = .preferredFont(forTextStyle: .body)
+        shortDescriptionTextField.adjustsFontForContentSizeCategory = true
         shortDescriptionTextField.clearButtonMode = .whileEditing
         shortDescriptionTextField.returnKeyType = .next
         shortDescriptionTextField.addTarget(
@@ -88,68 +108,107 @@ private extension CreateTodoViewController {
         )
         shortDescriptionTextField.delegate = self
 
-        fullDescriptionTextView.backgroundColor = .secondarySystemGroupedBackground
+        configureSectionLabel(descriptionSectionLabel, text: "ОПИСАНИЕ")
+        configureCard(descriptionCardView)
+
+        fullDescriptionTextView.backgroundColor = .clear
         fullDescriptionTextView.font = .preferredFont(forTextStyle: .body)
-        fullDescriptionTextView.layer.cornerRadius = 10
+        fullDescriptionTextView.adjustsFontForContentSizeCategory = true
         fullDescriptionTextView.textContainerInset = UIEdgeInsets(
-            top: 12,
-            left: 8,
-            bottom: 12,
-            right: 8
+            top: 0,
+            left: 0,
+            bottom: 0,
+            right: 0
         )
+        fullDescriptionTextView.textContainer.lineFragmentPadding = 0
         fullDescriptionTextView.delegate = self
 
-        fullDescriptionPlaceholderLabel.text = "Полное описание"
+        fullDescriptionPlaceholderLabel.text = "Добавьте подробности"
         fullDescriptionPlaceholderLabel.font = .preferredFont(forTextStyle: .body)
+        fullDescriptionPlaceholderLabel.adjustsFontForContentSizeCategory = true
         fullDescriptionPlaceholderLabel.textColor = .placeholderText
+
+        actionContainerView.backgroundColor = .systemGroupedBackground
+        actionSeparatorView.backgroundColor = .separator
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.title = "Создать задачу"
+        configuration.cornerStyle = .large
+        configuration.baseBackgroundColor = .systemBlue
+        saveButton.configuration = configuration
+        saveButton.addTarget(self, action: #selector(saveTodo), for: .touchUpInside)
     }
 
-    func configureLayout() {
-        view.addSubview(scrollView)
+    func configureHierarchy() {
+        view.addSubview(rootStackView)
+        rootStackView.addArrangedSubview(scrollView)
+        rootStackView.addArrangedSubview(actionContainerView)
         scrollView.addSubview(contentView)
-        contentView.addSubview(stackView)
-        stackView.addArrangedSubview(makeSectionTitle("Краткое описание"))
-        stackView.addArrangedSubview(shortDescriptionTextField)
-        stackView.setCustomSpacing(24, after: shortDescriptionTextField)
-        stackView.addArrangedSubview(makeSectionTitle("Полное описание"))
-        stackView.addArrangedSubview(fullDescriptionTextView)
+        contentView.addSubview(contentStackView)
+        contentStackView.addArrangedSubview(titleSectionLabel)
+        contentStackView.setCustomSpacing(8, after: titleSectionLabel)
+        contentStackView.addArrangedSubview(titleCardView)
+        contentStackView.setCustomSpacing(24, after: titleCardView)
+        contentStackView.addArrangedSubview(descriptionSectionLabel)
+        contentStackView.setCustomSpacing(8, after: descriptionSectionLabel)
+        contentStackView.addArrangedSubview(descriptionCardView)
+
+        titleCardView.addSubview(shortDescriptionTextField)
+        descriptionCardView.addSubview(fullDescriptionTextView)
         fullDescriptionTextView.addSubview(fullDescriptionPlaceholderLabel)
+        actionContainerView.addSubview(actionSeparatorView)
+        actionContainerView.addSubview(saveButton)
+    }
 
-        scrollView.snp.makeConstraints { make in
-            make.edges.equalTo(view.safeAreaLayoutGuide)
+    func configureConstraints() {
+        rootStackView.snp.makeConstraints { make in
+            make.top.horizontalEdges.equalTo(view.safeAreaLayoutGuide)
+            make.bottom.equalTo(view.keyboardLayoutGuide.snp.top)
         }
-
         contentView.snp.makeConstraints { make in
             make.edges.equalTo(scrollView.contentLayoutGuide)
             make.width.equalTo(scrollView.frameLayoutGuide)
         }
-
-        stackView.snp.makeConstraints { make in
-            make.top.equalToSuperview().offset(24)
-            make.horizontalEdges.equalToSuperview().inset(20)
+        contentStackView.snp.makeConstraints { make in
+            make.top.equalToSuperview().offset(18)
+            make.horizontalEdges.equalToSuperview().inset(16)
             make.bottom.equalToSuperview().inset(24)
         }
-
         shortDescriptionTextField.snp.makeConstraints { make in
-            make.height.equalTo(44)
+            make.edges.equalToSuperview().inset(16)
+            make.height.greaterThanOrEqualTo(24)
         }
-
         fullDescriptionTextView.snp.makeConstraints { make in
-            make.height.equalTo(180)
+            make.edges.equalToSuperview().inset(16)
+            make.height.equalTo(150)
         }
-
         fullDescriptionPlaceholderLabel.snp.makeConstraints { make in
-            make.top.equalToSuperview().offset(12)
-            make.leading.equalToSuperview().offset(13)
-            make.trailing.lessThanOrEqualToSuperview().inset(8)
+            make.top.leading.equalToSuperview()
+            make.trailing.lessThanOrEqualToSuperview()
+        }
+        actionSeparatorView.snp.makeConstraints { make in
+            make.top.horizontalEdges.equalToSuperview()
+            make.height.equalTo(1 / traitCollection.displayScale)
+        }
+        saveButton.snp.makeConstraints { make in
+            make.top.equalToSuperview().offset(10)
+            make.horizontalEdges.equalToSuperview().inset(16)
+            make.bottom.equalToSuperview().inset(16)
+            make.height.greaterThanOrEqualTo(50)
         }
     }
 
-    func makeSectionTitle(_ text: String) -> UILabel {
-        let label = UILabel()
+    func configureSectionLabel(_ label: UILabel, text: String) {
         label.text = text
-        label.font = .preferredFont(forTextStyle: .headline)
-        return label
+        label.font = .preferredFont(forTextStyle: .caption1)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .secondaryLabel
+    }
+
+    func configureCard(_ cardView: UIView) {
+        cardView.backgroundColor = .secondarySystemGroupedBackground
+        cardView.layer.cornerRadius = 14
+        cardView.layer.cornerCurve = .continuous
     }
 
     func bindViewModel() {
@@ -189,20 +248,13 @@ private extension CreateTodoViewController {
         navigationItem.leftBarButtonItem?.isEnabled = !isSaving
         shortDescriptionTextField.isEnabled = !isSaving
         fullDescriptionTextView.isEditable = !isSaving
-
-        if isSaving {
-            navigationItem.rightBarButtonItem = UIBarButtonItem(
-                customView: UIActivityIndicatorView.running
-            )
-        } else {
-            navigationItem.rightBarButtonItem = saveButton
-            updateSaveButtonState()
-        }
+        saveButton.configuration?.showsActivityIndicator = isSaving
+        updateSaveButtonState()
     }
 
     func updateSaveButtonState() {
         let text = shortDescriptionTextField.text ?? ""
-        saveButton.isEnabled = !text.trimmingCharacters(
+        saveButton.isEnabled = !viewModel.isSaving && !text.trimmingCharacters(
             in: .whitespacesAndNewlines
         ).isEmpty
     }
@@ -222,6 +274,10 @@ private extension CreateTodoViewController {
     @objc func cancel() {
         delegate?.createTodoViewControllerDidCancel(self)
     }
+
+    @objc func dismissKeyboard() {
+        view.endEditing(true)
+    }
 }
 
 extension CreateTodoViewController: UITextFieldDelegate {
@@ -237,10 +293,17 @@ extension CreateTodoViewController: UITextViewDelegate {
     }
 }
 
-private extension UIActivityIndicatorView {
-    static var running: UIActivityIndicatorView {
-        let indicator = UIActivityIndicatorView(style: .medium)
-        indicator.startAnimating()
-        return indicator
+extension CreateTodoViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        guard let touchedView = touch.view else {
+            return true
+        }
+
+        return !touchedView.isDescendant(of: shortDescriptionTextField)
+            && !touchedView.isDescendant(of: fullDescriptionTextView)
+            && !touchedView.isDescendant(of: saveButton)
     }
 }

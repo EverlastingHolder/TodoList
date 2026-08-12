@@ -14,6 +14,10 @@ protocol TodoListViewControllerDelegate: AnyObject {
     func todoListViewControllerDidRequestCreateTodo(_ viewController: TodoListViewController)
     func todoListViewController(
         _ viewController: TodoListViewController,
+        didSelect todo: Todo
+    )
+    func todoListViewController(
+        _ viewController: TodoListViewController,
         didRequestShowError message: String
     )
 }
@@ -23,7 +27,31 @@ final class TodoListViewController: UIViewController {
     weak var delegate: (any TodoListViewControllerDelegate)?
 
     private let viewModel: TodoListViewModel
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private let emptyView = TodoListEmptyView()
+    private lazy var editListButtonItem = UIBarButtonItem(
+        title: "Править",
+        style: .plain,
+        target: self,
+        action: #selector(editListButtonTapped)
+    )
+    private lazy var addTodoButtonItem = UIBarButtonItem(
+        barButtonSystemItem: .add,
+        target: self,
+        action: #selector(addTodoButtonTapped)
+    )
+    private lazy var deleteSelectedButtonItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(
+            title: "Удалить",
+            style: .plain,
+            target: self,
+            action: #selector(deleteSelectedTodos)
+        )
+        item.tintColor = .systemRed
+        item.isEnabled = false
+        return item
+    }()
+    private var isDeletingTodos = false
     private var cancellables = Set<AnyCancellable>()
 
     init(viewModel: TodoListViewModel) {
@@ -42,29 +70,25 @@ final class TodoListViewController: UIViewController {
         bindViewModel()
         viewModel.loadTodos()
     }
-
-    func reloadTodos() {
-        viewModel.loadTodos()
-    }
 }
 
 private extension TodoListViewController {
     func configureView() {
         title = "Задачи"
-        view.backgroundColor = .systemBackground
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            systemItem: .add,
-            primaryAction: UIAction { [weak self] _ in
-                guard let self else {
-                    return
-                }
-
-                delegate?.todoListViewControllerDidRequestCreateTodo(self)
-            }
-        )
+        view.backgroundColor = .systemGroupedBackground
+        navigationItem.rightBarButtonItem = addTodoButtonItem
 
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.allowsMultipleSelectionDuringEditing = true
+        tableView.backgroundColor = .systemGroupedBackground
+        tableView.separatorStyle = .none
+        tableView.contentInsetAdjustmentBehavior = .always
+        tableView.contentInset.bottom = 16
+        tableView.verticalScrollIndicatorInsets.bottom = 16
+        tableView.sectionFooterHeight = 8
+        tableView.estimatedRowHeight = 140
+        tableView.rowHeight = UITableView.automaticDimension
         tableView.register(
             TodoTableViewCell.self,
             forCellReuseIdentifier: TodoTableViewCell.reuseIdentifier
@@ -72,7 +96,7 @@ private extension TodoListViewController {
         view.addSubview(tableView)
 
         tableView.snp.makeConstraints { make in
-            make.edges.equalTo(view.safeAreaLayoutGuide)
+            make.edges.equalToSuperview()
         }
     }
 
@@ -80,7 +104,7 @@ private extension TodoListViewController {
         viewModel.$todos
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.tableView.reloadData()
+                self?.reloadTodos()
             }
             .store(in: &cancellables)
 
@@ -95,6 +119,81 @@ private extension TodoListViewController {
                 delegate?.todoListViewController(self, didRequestShowError: message)
             }
             .store(in: &cancellables)
+    }
+
+    func reloadTodos() {
+        let isEmpty = viewModel.todos.isEmpty
+        tableView.backgroundView = isEmpty ? emptyView : nil
+        navigationItem.leftBarButtonItem = isEmpty ? nil : editListButtonItem
+        tableView.reloadData()
+        editListButtonItem.isEnabled = !isDeletingTodos
+        updateDeleteButton()
+    }
+
+    func setListEditing(_ isEditing: Bool, animated: Bool) {
+        tableView.setEditing(isEditing, animated: animated)
+        tableView.visibleCells
+            .compactMap { $0 as? TodoTableViewCell }
+            .forEach { $0.setBatchEditing(isEditing) }
+        editListButtonItem.title = isEditing ? "Готово" : "Править"
+        navigationItem.rightBarButtonItem = isEditing
+            ? deleteSelectedButtonItem
+            : addTodoButtonItem
+        updateDeleteButton()
+    }
+
+    func updateDeleteButton() {
+        let selectedCount = tableView.indexPathsForSelectedRows?.count ?? 0
+        deleteSelectedButtonItem.title = selectedCount == 0
+            ? "Удалить"
+            : "Удалить (\(selectedCount))"
+        deleteSelectedButtonItem.isEnabled = selectedCount > 0 && !isDeletingTodos
+    }
+
+    func todo(at indexPath: IndexPath) -> Todo? {
+        guard viewModel.sections.indices.contains(indexPath.section) else {
+            return nil
+        }
+
+        let todos = viewModel.sections[indexPath.section].todos
+        guard todos.indices.contains(indexPath.row) else {
+            return nil
+        }
+
+        return todos[indexPath.row]
+    }
+
+    @objc func editListButtonTapped() {
+        setListEditing(!tableView.isEditing, animated: true)
+    }
+
+    @objc func addTodoButtonTapped() {
+        delegate?.todoListViewControllerDidRequestCreateTodo(self)
+    }
+
+    @objc func deleteSelectedTodos() {
+        let selectedTodos = tableView.indexPathsForSelectedRows?
+            .compactMap(todo(at:)) ?? []
+
+        guard !selectedTodos.isEmpty else {
+            return
+        }
+
+        isDeletingTodos = true
+        reloadTodos()
+        viewModel.deleteTodos(selectedTodos) { [weak self] isDeleted in
+            guard let self else {
+                return
+            }
+
+            isDeletingTodos = false
+
+            if isDeleted {
+                setListEditing(false, animated: true)
+            }
+
+            reloadTodos()
+        }
     }
 }
 
@@ -133,21 +232,70 @@ extension TodoListViewController: UITableViewDataSource {
                 self?.viewModel.completeTodo(todo)
             }
         )
+        cell.setBatchEditing(tableView.isEditing)
 
         return cell
+    }
+
+    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        todo(at: indexPath) != nil
     }
 }
 
 extension TodoListViewController: UITableViewDelegate {
     func tableView(
         _ tableView: UITableView,
+        willSelectRowAt indexPath: IndexPath
+    ) -> IndexPath? {
+        guard tableView.isEditing else {
+            return indexPath
+        }
+
+        return todo(at: indexPath) == nil ? nil : indexPath
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard !tableView.isEditing else {
+            updateDeleteButton()
+            return
+        }
+
+        tableView.deselectRow(at: indexPath, animated: true)
+        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
+        delegate?.todoListViewController(self, didSelect: todo)
+    }
+
+    func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
+        guard tableView.isEditing else {
+            return
+        }
+
+        updateDeleteButton()
+    }
+
+    func tableView(
+        _ tableView: UITableView,
+        editingStyleForRowAt indexPath: IndexPath
+    ) -> UITableViewCell.EditingStyle {
+        .none
+    }
+
+    func tableView(
+        _ tableView: UITableView,
+        shouldIndentWhileEditingRowAt indexPath: IndexPath
+    ) -> Bool {
+        false
+    }
+
+    func tableView(
+        _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     ) -> UISwipeActionsConfiguration? {
-        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
-
-        guard todo.canDelete else {
+        guard !tableView.isEditing else {
             return nil
         }
+
+        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
 
         let deleteAction = UIContextualAction(
             style: .destructive,
