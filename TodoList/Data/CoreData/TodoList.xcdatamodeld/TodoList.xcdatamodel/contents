@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="1" systemVersion="11A491" minimumToolsVersion="Automatic" sourceLanguage="Swift" usedWithCloudKit="false" userDefinedModelVersionIdentifier="">
+    <entity name="TodoItem" representedClassName="TodoItem" syncable="YES" codeGenerationType="class">
+        <attribute name="createdAt" optional="NO" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="fullDescription" optional="YES" attributeType="String"/>
+        <attribute name="id" optional="NO" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="shortDescription" optional="NO" attributeType="String" renamingIdentifier="title"/>
+        <attribute name="statusRawValue" optional="NO" attributeType="String" defaultValueString="new"/>
+    </entity>
+    <elements>
+        <element name="TodoItem" positionX="-63" positionY="-18" width="128" height="119"/>
+    </elements>
+</model>
