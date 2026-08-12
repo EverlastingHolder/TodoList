@@ -76,7 +76,11 @@ final class TodoTableViewCell: UITableViewCell {
             hasPrimaryAction = false
         }
 
-        actionsStackView.isHidden = !hasPrimaryAction
+        updateBatchEditingAppearance(isBatchEditing: false)
+    }
+
+    func setBatchEditing(_ isBatchEditing: Bool) {
+        updateBatchEditingAppearance(isBatchEditing: isBatchEditing)
     }
 }
 
@@ -180,6 +184,12 @@ private extension TodoTableViewCell {
         configuration.baseBackgroundColor = .systemBlue
         configuration.cornerStyle = .medium
         primaryActionButton.configuration = configuration
+    }
+
+    func updateBatchEditingAppearance(isBatchEditing: Bool) {
+        chevronImageView.isHidden = isBatchEditing
+        actionsStackView.isHidden = !hasPrimaryAction
+        cardView.alpha = 1
     }
 
     @objc func primaryActionTapped() {
