@@ -9,14 +9,21 @@ import Combine
 import SnapKit
 import UIKit
 
+typealias CreateTodoViewControllerFactory = (@escaping () -> Void) -> UIViewController
+
 @MainActor
 final class TodoListViewController: UIViewController {
     private let viewModel: TodoListViewModel
+    private let makeCreateTodoViewController: CreateTodoViewControllerFactory
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private var cancellables = Set<AnyCancellable>()
 
-    init(viewModel: TodoListViewModel) {
+    init(
+        viewModel: TodoListViewModel,
+        makeCreateTodoViewController: @escaping CreateTodoViewControllerFactory
+    ) {
         self.viewModel = viewModel
+        self.makeCreateTodoViewController = makeCreateTodoViewController
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -35,8 +42,14 @@ final class TodoListViewController: UIViewController {
 
 private extension TodoListViewController {
     func configureView() {
-        title = "Tasks"
+        title = "Задачи"
         view.backgroundColor = .systemBackground
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            systemItem: .add,
+            primaryAction: UIAction { [weak self] _ in
+                self?.showCreateTodo()
+            }
+        )
 
         tableView.dataSource = self
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "TodoCell")
@@ -54,6 +67,14 @@ private extension TodoListViewController {
                 self?.tableView.reloadData()
             }
             .store(in: &cancellables)
+    }
+
+    func showCreateTodo() {
+        let createViewController = makeCreateTodoViewController { [weak self] in
+            self?.viewModel.loadTodos()
+        }
+        let navigationController = UINavigationController(rootViewController: createViewController)
+        present(navigationController, animated: true)
     }
 }
 

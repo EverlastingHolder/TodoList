@@ -19,6 +19,18 @@ final class AppDependencyContainer {
         let repository = CoreDataTodoRepository(managedObjectContext: persistenceController.viewContext)
         let viewModel = TodoListViewModel(fetchTodosUseCase: FetchTodosUseCase(repository: repository))
 
-        return TodoListViewController(viewModel: viewModel)
+        return TodoListViewController(
+            viewModel: viewModel,
+            makeCreateTodoViewController: { onTodoCreated in
+                let createViewModel = CreateTodoViewModel(
+                    createTodoUseCase: CreateTodoUseCase(repository: repository)
+                )
+
+                return CreateTodoViewController(
+                    viewModel: createViewModel,
+                    onTodoCreated: onTodoCreated
+                )
+            }
+        )
     }
 }
