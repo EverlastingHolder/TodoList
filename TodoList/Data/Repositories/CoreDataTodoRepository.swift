@@ -19,11 +19,11 @@ final class CoreDataTodoRepository: TodoRepository {
         Deferred { [managedObjectContext] in
             Future { promise in
                 managedObjectContext.perform {
-                    let request = NSFetchRequest<NSManagedObject>(entityName: "TodoItem")
+                    let request: NSFetchRequest<TodoItem> = TodoItem.fetchRequest()
                     request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
 
                     do {
-                        let todos = try managedObjectContext.fetch(request).compactMap(Todo.init)
+                        let todos = try managedObjectContext.fetch(request).compactMap(Self.makeTodo)
                         promise(.success(todos))
                     } catch {
                         promise(.failure(error))
@@ -33,23 +33,112 @@ final class CoreDataTodoRepository: TodoRepository {
         }
         .eraseToAnyPublisher()
     }
+
+    func createTodo(_ todo: Todo) -> AnyPublisher<Todo, Error> {
+        Deferred { [managedObjectContext] in
+            Future { promise in
+                managedObjectContext.perform {
+                    do {
+                        let todoItem = TodoItem(context: managedObjectContext)
+                        Self.apply(todo, to: todoItem)
+                        try managedObjectContext.save()
+                        promise(.success(todo))
+                    } catch {
+                        managedObjectContext.rollback()
+                        promise(.failure(error))
+                    }
+                }
+            }
+        }
+        .eraseToAnyPublisher()
+    }
+
+    func updateTodo(_ todo: Todo) -> AnyPublisher<Todo, Error> {
+        Deferred { [managedObjectContext] in
+            Future { promise in
+                managedObjectContext.perform {
+                    do {
+                        let todoItem = try Self.fetchTodoItem(
+                            id: todo.id,
+                            in: managedObjectContext
+                        )
+                        Self.apply(todo, to: todoItem)
+                        try managedObjectContext.save()
+                        promise(.success(todo))
+                    } catch {
+                        managedObjectContext.rollback()
+                        promise(.failure(error))
+                    }
+                }
+            }
+        }
+        .eraseToAnyPublisher()
+    }
+
+    func deleteTodo(id: UUID) -> AnyPublisher<Void, Error> {
+        Deferred { [managedObjectContext] in
+            Future { promise in
+                managedObjectContext.perform {
+                    do {
+                        let todoItem = try Self.fetchTodoItem(
+                            id: id,
+                            in: managedObjectContext
+                        )
+                        managedObjectContext.delete(todoItem)
+                        try managedObjectContext.save()
+                        promise(.success(()))
+                    } catch {
+                        managedObjectContext.rollback()
+                        promise(.failure(error))
+                    }
+                }
+            }
+        }
+        .eraseToAnyPublisher()
+    }
 }
 
-private extension Todo {
-    init?(managedObject: NSManagedObject) {
+private extension CoreDataTodoRepository {
+    static func makeTodo(todoItem: TodoItem) -> Todo? {
         guard
-            let id = managedObject.value(forKey: "id") as? UUID,
-            let title = managedObject.value(forKey: "title") as? String,
-            let createdAt = managedObject.value(forKey: "createdAt") as? Date
+            let id = todoItem.id,
+            let shortDescription = todoItem.shortDescription,
+            let statusRawValue = todoItem.statusRawValue,
+            let status = Todo.Status(rawValue: statusRawValue),
+            let createdAt = todoItem.createdAt
         else {
             return nil
         }
 
-        self.init(
+        return Todo(
             id: id,
-            title: title,
-            isCompleted: managedObject.value(forKey: "isCompleted") as? Bool ?? false,
+            shortDescription: shortDescription,
+            fullDescription: todoItem.fullDescription ?? "",
+            status: status,
             createdAt: createdAt
         )
+    }
+
+    static func apply(_ todo: Todo, to todoItem: TodoItem) {
+        todoItem.id = todo.id
+        todoItem.shortDescription = todo.shortDescription
+        todoItem.fullDescription = todo.fullDescription
+        todoItem.statusRawValue = todo.status.rawValue
+        todoItem.createdAt = todo.createdAt
+    }
+
+    static func fetchTodoItem(
+        id: UUID,
+        in context: NSManagedObjectContext
+    ) throws -> TodoItem {
+        let request: NSFetchRequest<TodoItem> = TodoItem.fetchRequest()
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+
+        guard let todoItem = try context.fetch(request).first else {
+            throw TodoError.todoNotFound
+        }
+
+        return todoItem
     }
 }

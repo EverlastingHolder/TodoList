@@ -7,6 +7,7 @@
 
 import Foundation
 
+@MainActor
 final class AppDependencyContainer {
     private let persistenceController: PersistenceController
 

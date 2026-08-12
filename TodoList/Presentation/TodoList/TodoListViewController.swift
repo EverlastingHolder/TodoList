@@ -9,6 +9,7 @@ import Combine
 import SnapKit
 import UIKit
 
+@MainActor
 final class TodoListViewController: UIViewController {
     private let viewModel: TodoListViewModel
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
@@ -68,10 +69,58 @@ extension TodoListViewController: UITableViewDataSource {
         let cell = tableView.dequeueReusableCell(withIdentifier: "TodoCell", for: indexPath)
         let todo = viewModel.todos[indexPath.row]
         var configuration = cell.defaultContentConfiguration()
-        configuration.text = todo.title
-        configuration.image = UIImage(systemName: todo.isCompleted ? "checkmark.circle.fill" : "circle")
+        configuration.text = todo.shortDescription
+        configuration.secondaryText = "\(todo.status.title) · \(Self.dateFormatter.string(from: todo.createdAt))"
+        configuration.image = UIImage(systemName: todo.status.symbolName)
+        configuration.imageProperties.tintColor = todo.status.tintColor
         cell.contentConfiguration = configuration
+        cell.accessoryType = .disclosureIndicator
 
         return cell
+    }
+}
+
+private extension TodoListViewController {
+    static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter
+    }()
+}
+
+private extension Todo.Status {
+    var title: String {
+        switch self {
+        case .new:
+            "Новая"
+        case .inProgress:
+            "В работе"
+        case .completed:
+            "Выполнена"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .new:
+            "circle"
+        case .inProgress:
+            "clock.fill"
+        case .completed:
+            "checkmark.circle.fill"
+        }
+    }
+
+    var tintColor: UIColor {
+        switch self {
+        case .new:
+            .systemBlue
+        case .inProgress:
+            .systemOrange
+        case .completed:
+            .systemGreen
+        }
     }
 }
