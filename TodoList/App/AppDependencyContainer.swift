@@ -10,6 +10,7 @@ import Foundation
 @MainActor
 final class AppDependencyContainer {
     private let persistenceController: PersistenceController
+    private let todoListUpdates = TodoListUpdates()
     private lazy var todoRepository = CoreDataTodoRepository(
         managedObjectContext: persistenceController.viewContext
     )
@@ -22,7 +23,8 @@ final class AppDependencyContainer {
         let viewModel = TodoListViewModel(
             fetchTodosUseCase: FetchTodosUseCase(repository: todoRepository),
             updateTodoStatusUseCase: UpdateTodoStatusUseCase(repository: todoRepository),
-            deleteTodoUseCase: DeleteTodoUseCase(repository: todoRepository)
+            deleteTodoUseCase: DeleteTodoUseCase(repository: todoRepository),
+            todoListUpdates: todoListUpdates
         )
 
         return TodoListViewController(viewModel: viewModel)
@@ -30,7 +32,8 @@ final class AppDependencyContainer {
 
     func makeCreateTodoViewController() -> CreateTodoViewController {
         let viewModel = CreateTodoViewModel(
-            createTodoUseCase: CreateTodoUseCase(repository: todoRepository)
+            createTodoUseCase: CreateTodoUseCase(repository: todoRepository),
+            todoListUpdates: todoListUpdates
         )
 
         return CreateTodoViewController(viewModel: viewModel)

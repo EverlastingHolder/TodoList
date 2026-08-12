@@ -21,6 +21,7 @@ final class TodoListViewModel {
     private let fetchTodosUseCase: FetchTodosUseCase
     private let updateTodoStatusUseCase: UpdateTodoStatusUseCase
     private let deleteTodoUseCase: DeleteTodoUseCase
+    private let todoListUpdates: any TodoListUpdatesHandling
     private var processingTodoIDs = Set<UUID>()
     private var cancellables = Set<AnyCancellable>()
 
@@ -34,11 +35,14 @@ final class TodoListViewModel {
     init(
         fetchTodosUseCase: FetchTodosUseCase,
         updateTodoStatusUseCase: UpdateTodoStatusUseCase,
-        deleteTodoUseCase: DeleteTodoUseCase
+        deleteTodoUseCase: DeleteTodoUseCase,
+        todoListUpdates: any TodoListUpdatesHandling
     ) {
         self.fetchTodosUseCase = fetchTodosUseCase
         self.updateTodoStatusUseCase = updateTodoStatusUseCase
         self.deleteTodoUseCase = deleteTodoUseCase
+        self.todoListUpdates = todoListUpdates
+        bindTodoListUpdates()
     }
 
     func loadTodos() {
@@ -112,7 +116,7 @@ private extension TodoListViewModel {
                     errorMessage = error.localizedDescription
                 }
             } receiveValue: { [weak self] updatedTodo in
-                self?.replaceTodo(updatedTodo)
+                self?.todoListUpdates.send(.updated(updatedTodo))
             }
             .store(in: &cancellables)
     }
@@ -123,9 +127,33 @@ private extension TodoListViewModel {
 
     func replaceTodo(_ updatedTodo: Todo) {
         guard let index = todos.firstIndex(where: { $0.id == updatedTodo.id }) else {
+            todos.insert(updatedTodo, at: 0)
             return
         }
 
         todos[index] = updatedTodo
+    }
+
+    func bindTodoListUpdates() {
+        todoListUpdates.publisher
+            .sink { [weak self] event in
+                guard let self else {
+                    return
+                }
+
+                switch event {
+                case let .created(todo):
+                    guard !todos.contains(where: { $0.id == todo.id }) else {
+                        return
+                    }
+
+                    todos.insert(todo, at: 0)
+                case let .updated(todo):
+                    replaceTodo(todo)
+                case let .deleted(id):
+                    todos.removeAll { $0.id == id }
+                }
+            }
+            .store(in: &cancellables)
     }
 }

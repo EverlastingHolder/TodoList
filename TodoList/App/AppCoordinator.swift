@@ -11,7 +11,6 @@ import UIKit
 final class AppCoordinator {
     private let navigationController: UINavigationController
     private let dependencyContainer: AppDependencyContainer
-    private weak var todoListViewController: TodoListViewController?
 
     init(
         navigationController: UINavigationController,
@@ -24,7 +23,6 @@ final class AppCoordinator {
     func start() {
         let viewController = dependencyContainer.makeTodoListViewController()
         viewController.delegate = self
-        todoListViewController = viewController
         navigationController.setViewControllers([viewController], animated: false)
     }
 }
@@ -56,7 +54,6 @@ extension AppCoordinator: CreateTodoViewControllerDelegate {
         didCreate todo: Todo
     ) {
         navigationController.dismiss(animated: true)
-        todoListViewController?.reloadTodos()
     }
 
     func createTodoViewController(
