@@ -9,21 +9,25 @@ import Combine
 import SnapKit
 import UIKit
 
-typealias CreateTodoViewControllerFactory = (@escaping () -> Void) -> UIViewController
+@MainActor
+protocol TodoListViewControllerDelegate: AnyObject {
+    func todoListViewControllerDidRequestCreateTodo(_ viewController: TodoListViewController)
+    func todoListViewController(
+        _ viewController: TodoListViewController,
+        didRequestShowError message: String
+    )
+}
 
 @MainActor
 final class TodoListViewController: UIViewController {
+    weak var delegate: (any TodoListViewControllerDelegate)?
+
     private let viewModel: TodoListViewModel
-    private let makeCreateTodoViewController: CreateTodoViewControllerFactory
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private var cancellables = Set<AnyCancellable>()
 
-    init(
-        viewModel: TodoListViewModel,
-        makeCreateTodoViewController: @escaping CreateTodoViewControllerFactory
-    ) {
+    init(viewModel: TodoListViewModel) {
         self.viewModel = viewModel
-        self.makeCreateTodoViewController = makeCreateTodoViewController
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -38,6 +42,10 @@ final class TodoListViewController: UIViewController {
         bindViewModel()
         viewModel.loadTodos()
     }
+
+    func reloadTodos() {
+        viewModel.loadTodos()
+    }
 }
 
 private extension TodoListViewController {
@@ -47,7 +55,11 @@ private extension TodoListViewController {
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .add,
             primaryAction: UIAction { [weak self] _ in
-                self?.showCreateTodo()
+                guard let self else {
+                    return
+                }
+
+                delegate?.todoListViewControllerDidRequestCreateTodo(self)
             }
         )
 
@@ -76,27 +88,13 @@ private extension TodoListViewController {
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
-                self?.showError(message)
+                guard let self else {
+                    return
+                }
+
+                delegate?.todoListViewController(self, didRequestShowError: message)
             }
             .store(in: &cancellables)
-    }
-
-    func showCreateTodo() {
-        let createViewController = makeCreateTodoViewController { [weak self] in
-            self?.viewModel.loadTodos()
-        }
-        let navigationController = UINavigationController(rootViewController: createViewController)
-        present(navigationController, animated: true)
-    }
-
-    func showError(_ message: String) {
-        let alert = UIAlertController(
-            title: "Не удалось выполнить действие",
-            message: message,
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "ОК", style: .default))
-        present(alert, animated: true)
     }
 }
 

@@ -10,31 +10,29 @@ import Foundation
 @MainActor
 final class AppDependencyContainer {
     private let persistenceController: PersistenceController
+    private lazy var todoRepository = CoreDataTodoRepository(
+        managedObjectContext: persistenceController.viewContext
+    )
 
     init(persistenceController: PersistenceController = .shared) {
         self.persistenceController = persistenceController
     }
 
     func makeTodoListViewController() -> TodoListViewController {
-        let repository = CoreDataTodoRepository(managedObjectContext: persistenceController.viewContext)
         let viewModel = TodoListViewModel(
-            fetchTodosUseCase: FetchTodosUseCase(repository: repository),
-            updateTodoStatusUseCase: UpdateTodoStatusUseCase(repository: repository),
-            deleteTodoUseCase: DeleteTodoUseCase(repository: repository)
+            fetchTodosUseCase: FetchTodosUseCase(repository: todoRepository),
+            updateTodoStatusUseCase: UpdateTodoStatusUseCase(repository: todoRepository),
+            deleteTodoUseCase: DeleteTodoUseCase(repository: todoRepository)
         )
 
-        return TodoListViewController(
-            viewModel: viewModel,
-            makeCreateTodoViewController: { onTodoCreated in
-                let createViewModel = CreateTodoViewModel(
-                    createTodoUseCase: CreateTodoUseCase(repository: repository)
-                )
+        return TodoListViewController(viewModel: viewModel)
+    }
 
-                return CreateTodoViewController(
-                    viewModel: createViewModel,
-                    onTodoCreated: onTodoCreated
-                )
-            }
+    func makeCreateTodoViewController() -> CreateTodoViewController {
+        let viewModel = CreateTodoViewModel(
+            createTodoUseCase: CreateTodoUseCase(repository: todoRepository)
         )
+
+        return CreateTodoViewController(viewModel: viewModel)
     }
 }
