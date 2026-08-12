@@ -9,21 +9,25 @@ import Combine
 import SnapKit
 import UIKit
 
-typealias CreateTodoViewControllerFactory = (@escaping () -> Void) -> UIViewController
+@MainActor
+protocol TodoListViewControllerDelegate: AnyObject {
+    func todoListViewControllerDidRequestCreateTodo(_ viewController: TodoListViewController)
+    func todoListViewController(
+        _ viewController: TodoListViewController,
+        didRequestShowError message: String
+    )
+}
 
 @MainActor
 final class TodoListViewController: UIViewController {
+    weak var delegate: (any TodoListViewControllerDelegate)?
+
     private let viewModel: TodoListViewModel
-    private let makeCreateTodoViewController: CreateTodoViewControllerFactory
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private var cancellables = Set<AnyCancellable>()
 
-    init(
-        viewModel: TodoListViewModel,
-        makeCreateTodoViewController: @escaping CreateTodoViewControllerFactory
-    ) {
+    init(viewModel: TodoListViewModel) {
         self.viewModel = viewModel
-        self.makeCreateTodoViewController = makeCreateTodoViewController
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -38,6 +42,10 @@ final class TodoListViewController: UIViewController {
         bindViewModel()
         viewModel.loadTodos()
     }
+
+    func reloadTodos() {
+        viewModel.loadTodos()
+    }
 }
 
 private extension TodoListViewController {
@@ -47,12 +55,20 @@ private extension TodoListViewController {
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .add,
             primaryAction: UIAction { [weak self] _ in
-                self?.showCreateTodo()
+                guard let self else {
+                    return
+                }
+
+                delegate?.todoListViewControllerDidRequestCreateTodo(self)
             }
         )
 
         tableView.dataSource = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "TodoCell")
+        tableView.delegate = self
+        tableView.register(
+            TodoTableViewCell.self,
+            forCellReuseIdentifier: TodoTableViewCell.reuseIdentifier
+        )
         view.addSubview(tableView)
 
         tableView.snp.makeConstraints { make in
@@ -67,37 +83,88 @@ private extension TodoListViewController {
                 self?.tableView.reloadData()
             }
             .store(in: &cancellables)
-    }
 
-    func showCreateTodo() {
-        let createViewController = makeCreateTodoViewController { [weak self] in
-            self?.viewModel.loadTodos()
-        }
-        let navigationController = UINavigationController(rootViewController: createViewController)
-        present(navigationController, animated: true)
+        viewModel.$errorMessage
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] message in
+                guard let self else {
+                    return
+                }
+
+                delegate?.todoListViewController(self, didRequestShowError: message)
+            }
+            .store(in: &cancellables)
     }
 }
 
 extension TodoListViewController: UITableViewDataSource {
+    func numberOfSections(in tableView: UITableView) -> Int {
+        viewModel.sections.count
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        viewModel.todos.count
+        viewModel.sections[section].todos.count
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        viewModel.sections[section].status.sectionTitle
     }
 
     func tableView(
         _ tableView: UITableView,
         cellForRowAt indexPath: IndexPath
     ) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "TodoCell", for: indexPath)
-        let todo = viewModel.todos[indexPath.row]
-        var configuration = cell.defaultContentConfiguration()
-        configuration.text = todo.shortDescription
-        configuration.secondaryText = "\(todo.status.title) · \(Self.dateFormatter.string(from: todo.createdAt))"
-        configuration.image = UIImage(systemName: todo.status.symbolName)
-        configuration.imageProperties.tintColor = todo.status.tintColor
-        cell.contentConfiguration = configuration
-        cell.accessoryType = .disclosureIndicator
+        guard let cell = tableView.dequeueReusableCell(
+            withIdentifier: TodoTableViewCell.reuseIdentifier,
+            for: indexPath
+        ) as? TodoTableViewCell else {
+            return UITableViewCell()
+        }
+
+        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
+        cell.configure(
+            with: todo,
+            dateText: Self.dateFormatter.string(from: todo.createdAt),
+            onStart: { [weak self] in
+                self?.viewModel.startTodo(todo)
+            },
+            onComplete: { [weak self] in
+                self?.viewModel.completeTodo(todo)
+            }
+        )
 
         return cell
+    }
+}
+
+extension TodoListViewController: UITableViewDelegate {
+    func tableView(
+        _ tableView: UITableView,
+        trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
+    ) -> UISwipeActionsConfiguration? {
+        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
+
+        guard todo.canDelete else {
+            return nil
+        }
+
+        let deleteAction = UIContextualAction(
+            style: .destructive,
+            title: "Удалить"
+        ) { [weak self] _, _, completion in
+            guard let self else {
+                completion(false)
+                return
+            }
+
+            viewModel.deleteTodo(todo, completion: completion)
+        }
+        deleteAction.image = UIImage(systemName: "trash.fill")
+
+        let configuration = UISwipeActionsConfiguration(actions: [deleteAction])
+        configuration.performsFirstActionWithFullSwipe = false
+        return configuration
     }
 }
 
@@ -109,39 +176,4 @@ private extension TodoListViewController {
         formatter.timeStyle = .short
         return formatter
     }()
-}
-
-private extension Todo.Status {
-    var title: String {
-        switch self {
-        case .new:
-            "Новая"
-        case .inProgress:
-            "В работе"
-        case .completed:
-            "Выполнена"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .new:
-            "circle"
-        case .inProgress:
-            "clock.fill"
-        case .completed:
-            "checkmark.circle.fill"
-        }
-    }
-
-    var tintColor: UIColor {
-        switch self {
-        case .new:
-            .systemBlue
-        case .inProgress:
-            .systemOrange
-        case .completed:
-            .systemGreen
-        }
-    }
 }

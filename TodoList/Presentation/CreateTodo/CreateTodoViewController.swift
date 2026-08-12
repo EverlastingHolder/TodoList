@@ -10,9 +10,20 @@ import SnapKit
 import UIKit
 
 @MainActor
+protocol CreateTodoViewControllerDelegate: AnyObject {
+    func createTodoViewControllerDidCancel(_ viewController: CreateTodoViewController)
+    func createTodoViewController(_ viewController: CreateTodoViewController, didCreate todo: Todo)
+    func createTodoViewController(
+        _ viewController: CreateTodoViewController,
+        didRequestShowError message: String
+    )
+}
+
+@MainActor
 final class CreateTodoViewController: UIViewController {
+    weak var delegate: (any CreateTodoViewControllerDelegate)?
+
     private let viewModel: CreateTodoViewModel
-    private let onTodoCreated: () -> Void
 
     private let scrollView = UIScrollView()
     private let contentView = UIView()
@@ -28,9 +39,8 @@ final class CreateTodoViewController: UIViewController {
     )
     private var cancellables = Set<AnyCancellable>()
 
-    init(viewModel: CreateTodoViewModel, onTodoCreated: @escaping () -> Void) {
+    init(viewModel: CreateTodoViewModel) {
         self.viewModel = viewModel
-        self.onTodoCreated = onTodoCreated
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -153,13 +163,12 @@ private extension CreateTodoViewController {
         viewModel.$createdTodo
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
+            .sink { [weak self] todo in
                 guard let self else {
                     return
                 }
 
-                onTodoCreated()
-                dismiss(animated: true)
+                delegate?.createTodoViewController(self, didCreate: todo)
             }
             .store(in: &cancellables)
 
@@ -167,7 +176,11 @@ private extension CreateTodoViewController {
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
-                self?.showError(message)
+                guard let self else {
+                    return
+                }
+
+                delegate?.createTodoViewController(self, didRequestShowError: message)
             }
             .store(in: &cancellables)
     }
@@ -194,16 +207,6 @@ private extension CreateTodoViewController {
         ).isEmpty
     }
 
-    func showError(_ message: String) {
-        let alert = UIAlertController(
-            title: "Не удалось сохранить задачу",
-            message: message,
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "ОК", style: .default))
-        present(alert, animated: true)
-    }
-
     @objc func shortDescriptionChanged() {
         updateSaveButtonState()
     }
@@ -217,7 +220,7 @@ private extension CreateTodoViewController {
     }
 
     @objc func cancel() {
-        dismiss(animated: true)
+        delegate?.createTodoViewControllerDidCancel(self)
     }
 }
 
