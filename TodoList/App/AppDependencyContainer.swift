@@ -1,0 +1,23 @@
+//
+//  AppDependencyContainer.swift
+//  TodoList
+//
+//  Created by Роман Мошковцев on 12.8.2026.
+//
+
+import Foundation
+
+final class AppDependencyContainer {
+    private let persistenceController: PersistenceController
+
+    init(persistenceController: PersistenceController = .shared) {
+        self.persistenceController = persistenceController
+    }
+
+    func makeTodoListViewController() -> TodoListViewController {
+        let repository = CoreDataTodoRepository(managedObjectContext: persistenceController.viewContext)
+        let viewModel = TodoListViewModel(fetchTodosUseCase: FetchTodosUseCase(repository: repository))
+
+        return TodoListViewController(viewModel: viewModel)
+    }
+}
