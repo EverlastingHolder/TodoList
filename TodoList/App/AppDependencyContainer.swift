@@ -38,4 +38,14 @@ final class AppDependencyContainer {
 
         return CreateTodoViewController(viewModel: viewModel)
     }
+
+    func makeTodoDetailsViewController(todo: Todo) -> TodoDetailsViewController {
+        let viewModel = TodoDetailsViewModel(
+            todo: todo,
+            updateTodoStatusUseCase: UpdateTodoStatusUseCase(repository: todoRepository),
+            todoListUpdates: todoListUpdates
+        )
+
+        return TodoDetailsViewController(viewModel: viewModel)
+    }
 }

@@ -14,6 +14,10 @@ protocol TodoListViewControllerDelegate: AnyObject {
     func todoListViewControllerDidRequestCreateTodo(_ viewController: TodoListViewController)
     func todoListViewController(
         _ viewController: TodoListViewController,
+        didSelect todo: Todo
+    )
+    func todoListViewController(
+        _ viewController: TodoListViewController,
         didRequestShowError message: String
     )
 }
@@ -23,7 +27,8 @@ final class TodoListViewController: UIViewController {
     weak var delegate: (any TodoListViewControllerDelegate)?
 
     private let viewModel: TodoListViewModel
-    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private let emptyView = TodoListEmptyView()
     private var cancellables = Set<AnyCancellable>()
 
     init(viewModel: TodoListViewModel) {
@@ -42,16 +47,12 @@ final class TodoListViewController: UIViewController {
         bindViewModel()
         viewModel.loadTodos()
     }
-
-    func reloadTodos() {
-        viewModel.loadTodos()
-    }
 }
 
 private extension TodoListViewController {
     func configureView() {
         title = "Задачи"
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .systemGroupedBackground
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .add,
             primaryAction: UIAction { [weak self] _ in
@@ -65,6 +66,14 @@ private extension TodoListViewController {
 
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.backgroundColor = .systemGroupedBackground
+        tableView.separatorStyle = .none
+        tableView.contentInsetAdjustmentBehavior = .always
+        tableView.contentInset.bottom = 16
+        tableView.verticalScrollIndicatorInsets.bottom = 16
+        tableView.sectionFooterHeight = 8
+        tableView.estimatedRowHeight = 140
+        tableView.rowHeight = UITableView.automaticDimension
         tableView.register(
             TodoTableViewCell.self,
             forCellReuseIdentifier: TodoTableViewCell.reuseIdentifier
@@ -72,7 +81,7 @@ private extension TodoListViewController {
         view.addSubview(tableView)
 
         tableView.snp.makeConstraints { make in
-            make.edges.equalTo(view.safeAreaLayoutGuide)
+            make.edges.equalToSuperview()
         }
     }
 
@@ -80,7 +89,7 @@ private extension TodoListViewController {
         viewModel.$todos
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.tableView.reloadData()
+                self?.reloadTodos()
             }
             .store(in: &cancellables)
 
@@ -95,6 +104,12 @@ private extension TodoListViewController {
                 delegate?.todoListViewController(self, didRequestShowError: message)
             }
             .store(in: &cancellables)
+    }
+
+    func reloadTodos() {
+        let isEmpty = viewModel.todos.isEmpty
+        tableView.backgroundView = isEmpty ? emptyView : nil
+        tableView.reloadData()
     }
 }
 
@@ -139,6 +154,12 @@ extension TodoListViewController: UITableViewDataSource {
 }
 
 extension TodoListViewController: UITableViewDelegate {
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        let todo = viewModel.sections[indexPath.section].todos[indexPath.row]
+        delegate?.todoListViewController(self, didSelect: todo)
+    }
+
     func tableView(
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath

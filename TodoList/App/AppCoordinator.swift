@@ -38,9 +38,27 @@ extension AppCoordinator: TodoListViewControllerDelegate {
 
     func todoListViewController(
         _ viewController: TodoListViewController,
+        didSelect todo: Todo
+    ) {
+        let detailsViewController = dependencyContainer.makeTodoDetailsViewController(todo: todo)
+        detailsViewController.delegate = self
+        navigationController.pushViewController(detailsViewController, animated: true)
+    }
+
+    func todoListViewController(
+        _ viewController: TodoListViewController,
         didRequestShowError message: String
     ) {
         showError(title: "Не удалось выполнить действие", message: message)
+    }
+}
+
+extension AppCoordinator: TodoDetailsViewControllerDelegate {
+    func todoDetailsViewController(
+        _ viewController: TodoDetailsViewController,
+        didRequestShowError message: String
+    ) {
+        showError(title: "Не удалось обновить задачу", message: message)
     }
 }
 
