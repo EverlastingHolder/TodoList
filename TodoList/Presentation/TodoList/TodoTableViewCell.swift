@@ -41,6 +41,8 @@ final class TodoTableViewCell: UITableViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         onPrimaryAction = nil
+        hasPrimaryAction = false
+        updateBatchEditingAppearance(isBatchEditing: false)
     }
 
     override func setHighlighted(_ highlighted: Bool, animated: Bool) {
@@ -188,7 +190,8 @@ private extension TodoTableViewCell {
 
     func updateBatchEditingAppearance(isBatchEditing: Bool) {
         chevronImageView.isHidden = isBatchEditing
-        actionsStackView.isHidden = !hasPrimaryAction
+        primaryActionButton.isEnabled = hasPrimaryAction && !isBatchEditing
+        actionsStackView.isHidden = !hasPrimaryAction || isBatchEditing
         cardView.alpha = 1
     }
 

@@ -135,6 +135,8 @@ private extension TodoListViewController {
         tableView.visibleCells
             .compactMap { $0 as? TodoTableViewCell }
             .forEach { $0.setBatchEditing(isEditing) }
+        tableView.beginUpdates()
+        tableView.endUpdates()
         editListButtonItem.title = isEditing ? "Готово" : "Править"
         navigationItem.rightBarButtonItem = isEditing
             ? deleteSelectedButtonItem
@@ -191,12 +193,11 @@ private extension TodoListViewController {
             }
 
             isDeletingTodos = false
+            reloadTodos()
 
             if isDeleted {
                 setListEditing(false, animated: true)
             }
-
-            reloadTodos()
         }
     }
 }
